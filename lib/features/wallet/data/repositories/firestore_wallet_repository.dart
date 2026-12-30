@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:wallet_unsaac/features/wallet/data/mappers/movement_mapper.dart';
 import 'package:wallet_unsaac/features/wallet/domain/entities/movement.dart';
 import 'package:wallet_unsaac/features/wallet/domain/entities/wallet_summary.dart';
 import 'package:wallet_unsaac/features/wallet/domain/errors/wallet_data_exception.dart';
@@ -18,12 +19,8 @@ import 'package:wallet_unsaac/features/wallet/domain/repositories/wallet_reposit
 ///
 /// El `uid` se obtiene de [uidProvider], que en la aplicación lee el usuario
 /// autenticado. El repositorio nunca acepta un `uid` desde la interfaz: la
-/// ruta se deriva de la sesión. Las reglas de `firestore.rules` deben exigir
-/// que `request.auth.uid == uid`.
-///
-/// TODO(hito3): implementar los cinco métodos. La versión base lanza
-/// [UnimplementedError] para que las pruebas de aceptación fallen de forma
-/// explícita. La app en modo demo no usa esta clase.
+/// ruta se deriva de la sesión. Las reglas de `firestore.rules` exigen que
+/// `request.auth.uid == uid`. La app en modo demo no usa esta clase.
 class FirestoreWalletRepository implements WalletRepository {
   FirestoreWalletRepository({
     required FirebaseFirestore firestore,
@@ -47,40 +44,68 @@ class FirestoreWalletRepository implements WalletRepository {
   CollectionReference<Map<String, dynamic>> get _collection =>
       _firestore.collection('users').doc(_uid).collection('transactions');
 
+  /// Escucha la colección del usuario, del movimiento más reciente al más
+  /// antiguo. Firestore también notifica una colección vacía.
+  ///
+  /// Sin sesión lanza [WalletDataException] de forma síncrona, antes de crear
+  /// el stream.
   @override
   Stream<WalletSummary> watchSummary() {
-    // TODO(hito3): consultar la colección ordenada por `date` descendente y
-    // mapear cada documento con MovementMapper. Debe emitir también cuando la
-    // colección está vacía.
-    final collection = _collection;
-    throw UnimplementedError('TODO(hito3): watchSummary (${collection.path})');
+    return _collection
+        .orderBy('date', descending: true)
+        .snapshots()
+        .map(
+          (snapshot) => WalletSummary(
+            movements: <Movement>[
+              for (final document in snapshot.docs)
+                MovementMapper.fromFirestore(document.id, document.data()),
+            ],
+          ),
+        );
   }
 
+  /// Si el movimiento no trae id, `doc()` genera uno. El id no se guarda como
+  /// campo: el identificador del documento es la fuente de verdad.
   @override
   Future<void> addMovement(Movement movement) async {
-    // TODO(hito3): si el movimiento no trae id, generar uno con `doc()`;
-    // escribir con MovementMapper.toFirestore. No guardar el id dentro del
-    // documento: el id del documento es la fuente de verdad.
-    throw UnimplementedError('TODO(hito3): addMovement');
+    final collection = _collection;
+    final document = movement.id.isEmpty
+        ? collection.doc()
+        : collection.doc(movement.id);
+    await document.set(MovementMapper.toFirestore(movement));
   }
 
+  /// Usa `update` y no `set`: si el documento no existe, Firestore responde
+  /// `not-found` en lugar de crearlo, y el error se propaga al bloc.
   @override
   Future<void> updateMovement(Movement movement) async {
-    // TODO(hito3): validar que el id exista y actualizar el documento con
-    // `update`. Si no existe, propagar un error para que el bloc muestre el
-    // estado de fallo.
-    throw UnimplementedError('TODO(hito3): updateMovement');
+    final collection = _collection;
+    if (movement.id.isEmpty) {
+      throw const WalletDataException(
+        'No se puede actualizar un movimiento sin identificador.',
+      );
+    }
+    await collection
+        .doc(movement.id)
+        .update(MovementMapper.toFirestore(movement));
   }
 
+  /// `delete` es idempotente: eliminar un documento inexistente no falla.
   @override
   Future<void> removeMovement(String movementId) async {
-    // TODO(hito3): eliminar el documento. La operación debe ser idempotente.
-    throw UnimplementedError('TODO(hito3): removeMovement');
+    await _collection.doc(movementId).delete();
   }
 
+  /// Elimina en un solo [WriteBatch]: se borran todos los documentos o ninguno.
   @override
   Future<void> clearMovements() async {
-    // TODO(hito3): eliminar todos los documentos del usuario en un batch.
-    throw UnimplementedError('TODO(hito3): clearMovements');
+    final snapshot = await _collection.get();
+    if (snapshot.docs.isEmpty) return;
+
+    final batch = _firestore.batch();
+    for (final document in snapshot.docs) {
+      batch.delete(document.reference);
+    }
+    await batch.commit();
   }
 }
