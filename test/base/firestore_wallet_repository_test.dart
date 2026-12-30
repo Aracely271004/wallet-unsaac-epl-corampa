@@ -38,6 +38,22 @@ void main() {
     expect(stored.docs, isEmpty);
   });
 
+  test('PR20 · borrar es idempotente y no toca datos de otro usuario', () async {
+    final firestore = FakeFirebaseFirestore();
+    FirestoreWalletRepository repositoryOf(String uid) =>
+        FirestoreWalletRepository(firestore: firestore, uidProvider: () => uid);
+    final owner = repositoryOf('user-1');
+    final other = repositoryOf('user-2');
+    await owner.addMovement(incomeNovember);
+
+    // Mismo id, otra sesión: la ruta cambia y el documento ajeno no existe.
+    await other.removeMovement(incomeNovember.id);
+    await other.clearMovements();
+
+    final summary = await owner.watchSummary().first;
+    expect(summary.movements.single.id, incomeNovember.id);
+  });
+
   blocTest<MovementsBloc, MovementsState>(
     'PR8 · con uid vacío el bloc termina en loadFailureMessage',
     build: () => MovementsBloc(
