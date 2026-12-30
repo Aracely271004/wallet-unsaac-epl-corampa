@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wallet_unsaac/features/auth/data/repositories/auth_error_mapper.dart';
 import 'package:wallet_unsaac/features/auth/domain/entities/app_user.dart';
@@ -28,24 +26,25 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   }
 
   final AuthRepository _repository;
-  StreamSubscription<AppUser?>? _authSubscription;
 
-  /// Restaura la sesión y se suscribe a los cambios del proveedor.
+  /// Restaura la sesión y sigue los cambios del proveedor.
   ///
-  /// Comportamiento esperado:
-  /// 1. Cancelar una suscripción anterior, si existe.
-  /// 2. Emitir [AuthLoading].
-  /// 3. Escuchar `repository.authStateChanges()`.
-  /// 4. Emitir [AuthAuthenticated] o [AuthUnauthenticated] según el usuario.
-  /// 5. Si el stream falla, emitir [AuthFailure] con el mensaje del mapper.
-  ///
-  /// TODO(hito2): implementar este flujo. La versión base no restaura la
-  /// sesión: por eso, al reiniciar la app, el usuario vuelve al login.
+  /// `emit.forEach` mantiene la escucha mientras el bloc esté abierto: `close`
+  /// la cancela sin una suscripción manual. No se pasa `onError`, de modo que
+  /// un error del stream cancela la escucha y llega al `catch`.
   Future<void> _onStarted(
     AuthStarted event,
     Emitter<AuthState> emit,
   ) async {
-    // TODO(hito2): reemplazar por la suscripción real.
+    emit(const AuthLoading());
+    try {
+      await emit.forEach<AppUser?>(
+        _repository.authStateChanges(),
+        onData: _stateFor,
+      );
+    } catch (error, stackTrace) {
+      _fail(error, stackTrace, emit);
+    }
   }
 
   Future<void> _onSignIn(
@@ -59,9 +58,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         password: event.password,
       );
       _emitUser(user, emit);
-    } on Exception catch (error) {
-      if (emit.isDone) return;
-      emit(AuthFailure(AuthErrorMapper.messageFor(error)));
+    } catch (error, stackTrace) {
+      _fail(error, stackTrace, emit);
     }
   }
 
@@ -76,9 +74,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         password: event.password,
       );
       _emitUser(user, emit);
-    } on Exception catch (error) {
-      if (emit.isDone) return;
-      emit(AuthFailure(AuthErrorMapper.messageFor(error)));
+    } catch (error, stackTrace) {
+      _fail(error, stackTrace, emit);
     }
   }
 
@@ -90,11 +87,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       await _repository.signOut();
       _emitUser(null, emit);
-    } on Exception catch (error) {
-      if (emit.isDone) return;
-      emit(AuthFailure(AuthErrorMapper.messageFor(error)));
+    } catch (error, stackTrace) {
+      _fail(error, stackTrace, emit);
     }
   }
+
+  static AuthState _stateFor(AppUser? user) =>
+      user == null ? const AuthUnauthenticated() : AuthAuthenticated(user);
 
   /// Emite el estado de sesión solo si cambió. Evita estados duplicados cuando
   /// el repositorio también notifica el cambio por `authStateChanges`.
@@ -103,15 +102,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     Emitter<AuthState> emit,
   ) {
     if (emit.isDone) return;
-    final AuthState next = user == null
-        ? const AuthUnauthenticated()
-        : AuthAuthenticated(user);
+    final next = _stateFor(user);
     if (state != next) emit(next);
   }
 
-  @override
-  Future<void> close() async {
-    await _authSubscription?.cancel();
-    return super.close();
+  /// Reporta el error original a `Bloc.observer` y emite el mensaje traducido.
+  void _fail(Object error, StackTrace stackTrace, Emitter<AuthState> emit) {
+    addError(error, stackTrace);
+    if (emit.isDone) return;
+    emit(AuthFailure(AuthErrorMapper.messageFor(error)));
   }
 }

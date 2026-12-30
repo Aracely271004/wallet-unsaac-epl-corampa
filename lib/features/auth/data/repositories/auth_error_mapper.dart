@@ -40,13 +40,17 @@ abstract final class AuthErrorMapper {
       _ => null,
     };
 
-    if (code == null) return AuthErrorMessages.unknown;
-
-    // TODO(hito2): traduce los códigos de autenticación a los mensajes de
-    // AuthErrorMessages. Incluye al menos: invalid-email, user-not-found,
-    // wrong-password, invalid-credential, email-already-in-use,
-    // weak-password, too-many-requests, network-request-failed y
-    // user-disabled. Cualquier otro código debe devolver `unknown`.
-    return AuthErrorMessages.unknown;
+    return switch (code) {
+      'invalid-email' => AuthErrorMessages.invalidEmail,
+      'user-not-found' ||
+      'wrong-password' ||
+      'invalid-credential' => AuthErrorMessages.invalidCredentials,
+      'email-already-in-use' => AuthErrorMessages.emailAlreadyInUse,
+      'weak-password' => AuthErrorMessages.weakPassword,
+      'too-many-requests' => AuthErrorMessages.tooManyRequests,
+      'network-request-failed' => AuthErrorMessages.network,
+      'user-disabled' => AuthErrorMessages.userDisabled,
+      _ => AuthErrorMessages.unknown,
+    };
   }
 }
