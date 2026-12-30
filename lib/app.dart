@@ -65,6 +65,9 @@ class _WalletAppState extends State<WalletApp> {
     super.dispose();
   }
 
+  static String _sessionKey(AuthState state) =>
+      state is AuthAuthenticated ? state.user.uid : 'anon';
+
   @override
   Widget build(BuildContext context) {
     return MultiRepositoryProvider(
@@ -85,12 +88,13 @@ class _WalletAppState extends State<WalletApp> {
           BlocProvider<ThemeCubit>.value(value: _themeCubit),
         ],
         child: BlocBuilder<AuthBloc, AuthState>(
+          // Solo un cambio de usuario recrea los blocs de la sesión. Estados
+          // como AuthLoading no deben reconstruir toda la aplicación.
+          buildWhen: (previous, current) =>
+              _sessionKey(previous) != _sessionKey(current),
           builder: (context, authState) {
-            final sessionKey = authState is AuthAuthenticated
-                ? authState.user.uid
-                : 'anon';
             return MultiBlocProvider(
-              key: ValueKey<String>('session-$sessionKey'),
+              key: ValueKey<String>('session-${_sessionKey(authState)}'),
               providers: [
                 BlocProvider<MovementsBloc>(
                   create: (context) => MovementsBloc(
