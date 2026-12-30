@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:wallet_unsaac/features/weather/domain/entities/weather_snapshot.dart';
@@ -44,32 +45,47 @@ class HttpWeatherRepository implements WeatherRepository {
     },
   );
 
-  /// TODO(hito4): implementar el manejo robusto de la petición:
-  /// - aplicar `_timeout` con `.timeout(_timeout)`;
-  /// - un código distinto de 200 debe lanzar [WeatherHttpException];
-  /// - `TimeoutException` debe convertirse en [WeatherTimeoutException];
-  /// - `http.ClientException`/`SocketException` en [WeatherNetworkException];
-  /// - un JSON inválido o incompleto en [WeatherFormatException];
-  /// - cualquier otro fallo en [WeatherUnknownException].
+  /// Consulta el clima actual y traduce cada fallo a una [WeatherException].
   ///
-  /// La versión base solo contempla el caso feliz y colapsa todos los errores
-  /// en [WeatherUnknownException].
+  /// `on WeatherException` va primero para que los errores de dominio ya
+  /// clasificados no terminen en el `catch` genérico.
   @override
   Future<WeatherSnapshot> fetchCurrent() async {
     try {
       final response = await _client.get(_uri).timeout(_timeout);
       if (response.statusCode != 200) {
-        throw const WeatherUnknownException();
+        throw WeatherHttpException(response.statusCode);
       }
+      return _parse(response);
+    } on WeatherException {
+      rethrow;
+    } on TimeoutException {
+      throw const WeatherTimeoutException();
+    } on http.ClientException {
+      throw const WeatherNetworkException();
+    } on SocketException {
+      throw const WeatherNetworkException();
+    } catch (_) {
+      throw const WeatherUnknownException();
+    }
+  }
+
+  /// Interpreta el cuerpo de una respuesta 200.
+  ///
+  /// `fromOpenMeteo` lanza [FormatException] si falta un campo y [TypeError] si
+  /// llega con otro tipo (por ejemplo, un texto en `temperature_2m`). Ambos se
+  /// capturan solo aquí: un [TypeError] en otro punto no es culpa del JSON.
+  WeatherSnapshot _parse(http.Response response) {
+    try {
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) {
         throw const WeatherFormatException();
       }
       return WeatherSnapshot.fromOpenMeteo(decoded, location: _location);
-    } on WeatherException {
-      rethrow;
-    } catch (_) {
-      throw const WeatherUnknownException();
+    } on FormatException {
+      throw const WeatherFormatException();
+    } on TypeError {
+      throw const WeatherFormatException();
     }
   }
 
