@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:wallet_unsaac/core/config/app_config.dart';
 import 'package:wallet_unsaac/features/auth/domain/entities/app_user.dart';
 import 'package:wallet_unsaac/features/auth/domain/errors/auth_exception.dart';
 import 'package:wallet_unsaac/features/auth/domain/repositories/auth_repository.dart';
@@ -24,8 +25,8 @@ class DemoAuthRepository implements AuthRepository {
   }
 
   /// Credenciales de demostración que se muestran en la pantalla de acceso.
-  static const String demoEmail = 'demo@unsaac.edu.pe';
-  static const String demoPassword = 'demo1234';
+  static const String demoEmail = AppConfig.demoEmail;
+  static const String demoPassword = AppConfig.demoPassword;
 
   final Duration latency;
   final Map<String, String> _passwords;

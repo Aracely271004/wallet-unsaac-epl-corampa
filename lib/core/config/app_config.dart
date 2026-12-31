@@ -17,6 +17,11 @@ abstract final class AppConfig {
     defaultValue: false,
   );
 
+  /// Cuenta pública del modo demo. No es un secreto: solo existe en memoria y
+  /// la pantalla de acceso la oculta cuando se usa Firebase.
+  static const String demoEmail = 'demo@unsaac.edu.pe';
+  static const String demoPassword = 'demo1234';
+
   /// Si es `false`, el clima se obtiene de [DemoWeatherRepository].
   static const bool useLiveWeather = bool.fromEnvironment(
     'USE_LIVE_WEATHER',

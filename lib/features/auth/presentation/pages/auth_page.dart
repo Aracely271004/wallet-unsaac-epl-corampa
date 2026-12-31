@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:wallet_unsaac/core/config/app_config.dart';
 import 'package:wallet_unsaac/core/router/app_routes.dart';
-import 'package:wallet_unsaac/features/auth/data/repositories/demo_auth_repository.dart';
 import 'package:wallet_unsaac/features/auth/presentation/blocs/auth_bloc.dart';
 import 'package:wallet_unsaac/features/auth/presentation/blocs/auth_event.dart';
 import 'package:wallet_unsaac/features/auth/presentation/blocs/auth_state.dart';
@@ -35,8 +35,8 @@ class _AuthPageState extends State<AuthPage> {
   }
 
   void _fillDemoCredentials() {
-    _emailController.text = DemoAuthRepository.demoEmail;
-    _passwordController.text = DemoAuthRepository.demoPassword;
+    _emailController.text = AppConfig.demoEmail;
+    _passwordController.text = AppConfig.demoPassword;
   }
 
   void _submit() {
@@ -236,7 +236,7 @@ class _AuthPageState extends State<AuthPage> {
                                       : '¿No tienes cuenta? Regístrate',
                                 ),
                               ),
-                              if (!isRegister) ...[
+                              if (!isRegister && !AppConfig.useFirebase) ...[
                                 const Divider(height: 26),
                                 Text(
                                   'Modo demo del laboratorio',
@@ -245,8 +245,8 @@ class _AuthPageState extends State<AuthPage> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${DemoAuthRepository.demoEmail} · '
-                                  '${DemoAuthRepository.demoPassword}',
+                                  '${AppConfig.demoEmail} · '
+                                  '${AppConfig.demoPassword}',
                                   textAlign: TextAlign.center,
                                   style: theme.textTheme.bodySmall,
                                 ),
