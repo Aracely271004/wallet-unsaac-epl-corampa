@@ -1,89 +1,93 @@
 # Revisión de seguridad — Wallet UNSAAC RC 2
 
-> **Plantilla.** Complétala en el Hito 5 (prompts P7 y P8). Cada afirmación debe
-> poder verificarse con un comando, una captura o una regla concreta. No pegues
-> secretos reales en este archivo.
+Revisión académica con OWASP MASVS como referencia. No es una certificación ni
+un pentest.
 
 ## 1. Alcance y modelo de amenazas
 
-- Activos: datos financieros del usuario, credenciales de acceso, configuración
-  de Firebase y almacén de claves de firma.
-- Actores: usuario autenticado, usuario anónimo, cliente con la app modificada.
-- Fuera de alcance: seguridad del dispositivo físico, ingeniería inversa
-  avanzada y ataques a la infraestructura de Google.
+- **Activos:** datos financieros, credenciales de acceso, configuración de
+  Firebase y almacén de claves de firma.
+- **Actores:** usuario autenticado, usuario anónimo y cliente modificado.
+- **Fuera de alcance:** seguridad física del dispositivo, ingeniería inversa
+  avanzada e infraestructura de Google.
 
 ## 2. Autenticación y sesión
 
 | Control | Evidencia | Resultado |
 |---|---|---|
-| Registro/inicio con correo y contraseña | | |
-| Restauración de sesión al reiniciar | | |
-| Cierre de sesión limpia el estado | | |
-| Rutas privadas bloqueadas sin sesión | | |
-| Errores sin filtrar detalles internos | | |
+| Inicio con correo y contraseña | `auth_bloc_test.dart`, PR21, PR22 | Cumple con dobles |
+| Restauración de sesión | `hito2_auth_router_test.dart`, PR5 | Cumple con dobles; la sesión demo no persiste |
+| Cierre de sesión | PR5 | Cumple; si falla, la sesión sigue viva |
+| Rutas privadas bloqueadas | `hito2_auth_router_test.dart`, PR5 | Cumple |
+| Errores sin detalles internos | `AuthErrorMapper`, PR4, PR9 | Cumple |
 
 ## 3. Reglas de Cloud Firestore
 
-Pega aquí la versión final de `firestore.rules` o enlaza el commit.
-
 ```text
-[Versión final de las reglas]
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/transactions/{txId} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
 ```
 
-Pruebas de aislamiento realizadas:
+| Caso | Resultado esperado | Evidencia |
+|---|---|---|
+| Leer la colección propia | Permitido | Repositorio con `fake_cloud_firestore` |
+| Leer la colección ajena | Denegado | El repositorio separa rutas por `uid`; regla revisada como texto (PR6) |
+| Borrar datos ajenos | Denegado | PR20 en el repositorio; regla revisada como texto |
+| Cliente sin sesión | Denegado | PR8 en el repositorio; regla revisada como texto |
 
-| Caso | Usuario A | Usuario B | Resultado esperado | Evidencia |
-|---|---|---|---|---|
-| Leer colección propia | | | Permitido | |
-| Leer colección ajena | | | Denegado | |
-| Crear documento en ruta ajena | | | Denegado | |
-| Cliente sin sesión | — | — | Denegado | |
+**Limitación:** las reglas no se ejecutaron en el emulador ni en un proyecto
+real. Tampoco validan los campos de cada documento.
 
 ## 4. Secretos y configuración
 
 | Archivo | ¿Versionado? | Justificación |
 |---|---|---|
-| `lib/firebase_options.dart` | | Claves públicas de identificación |
-| `android/app/google-services.json` | | |
-| `android/key.properties` | | |
-| `*.jks` / `*.keystore` | | |
-| `android/key.properties.example` | | |
+| `lib/firebase_options.dart` | Sí | Solo marcadores. Las claves públicas de Firebase identifican el proyecto; no autorizan |
+| `android/app/google-services.json` | No | Excluido en `.gitignore` |
+| `android/key.properties` | No | Contiene las claves de firma |
+| `*.jks` / `*.keystore` | No | Almacén privado, fuera del repositorio |
+| `android/key.properties.example` | Sí | Plantilla sin valores reales |
 
-Comandos de verificación ejecutados:
+La cuenta demo (`AppConfig`) es pública y solo existe en memoria. La pantalla de
+acceso la oculta con `USE_FIREBASE=true`.
 
 ```bash
-git ls-files | grep -E 'key\.properties|\.jks|google-services|serviceAccount' || true
-./tool/verificar_entrega.sh --skip-tests
+git ls-files | grep -E 'key\.properties$|\.jks|google-services|serviceAccount' || true
+bash tool/verificar_entrega.sh --skip-tests
 ```
 
-## 5. OWASP MASVS (revisión académica)
+## 5. OWASP MASVS
 
-Marca los controles aplicables y explica brevemente la evidencia. No se exige
-certificación ni pentest profesional; se valora la revisión razonada.
-
-| Control MASVS | Aplica | Evidencia / decisión |
-|---|---|---|
-| AUT-1: autenticación consistente | | |
-| AUT-2: gestión de sesiones | | |
-| NET-1: TLS y comunicación segura | | |
-| NET-2: configuración de red | | |
-| STORAGE-1: almacenamiento de credenciales | | |
-| STORAGE-2: datos sensibles | | |
-| PRIVACY-1: minimización de datos | | |
-| RESILIENCE-1: manejo de errores | | |
-| CODE-1: calidad y análisis estático | | |
-| PLATFORM-1: configuración de plataforma | | |
+| Control | Evidencia / decisión |
+|---|---|
+| MASVS-AUTH-1 | Firebase Auth o demo; guardián de rutas; mensaje único ante credenciales incorrectas |
+| MASVS-STORAGE-1 | La app no guarda contraseñas. La copia local de Firestore no se borra al cerrar sesión: riesgo aceptado |
+| MASVS-STORAGE-2 | `android:allowBackup="false"`; sin `print` ni `debugPrint` en `lib/` |
+| MASVS-NETWORK-1 | Open-Meteo por HTTPS |
+| MASVS-PLATFORM-1 | Solo se exporta `MainActivity`, necesaria para el lanzador |
+| MASVS-CODE-3 | Dependencias directas con versión fija, salvo `cupertino_icons` y `flutter_lints`. No se revisaron vulnerabilidades publicadas |
+| MASVS-CODE-4 | Validación en formularios; errores de JSON controlados |
+| MASVS-RESILIENCE-2 | Firma release desde `key.properties`; sin ofuscación |
+| MASVS-PRIVACY-1 | A Open-Meteo solo se envían las coordenadas fijas de Cusco |
 
 ## 6. Hallazgos
 
-| N.º | Hallazgo | Riesgo (alto/medio/bajo) | Acción tomada | Estado |
+| N.º | Hallazgo | Riesgo | Acción | Estado |
 |---|---|---|---|---|
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
+| 1 | Reglas abiertas con `if true` | Alto | Regla por `uid` | Corregido |
+| 2 | Release firmado siempre con la clave debug | Alto | Firma condicional | Corregido en configuración |
+| 3 | Credenciales demo visibles con Firebase | Medio | Se ocultan | Corregido |
+| 4 | Copias de seguridad permitidas por defecto | Medio | `allowBackup="false"` | Corregido |
+| 5 | Reglas sin prueba en emulador | Medio | Prueba estática y documentación | Aceptado |
+| 6 | Copia local de Firestore tras cerrar sesión | Bajo | Documentación | Aceptado |
 
 ## 7. Conclusión
 
-- Nivel de riesgo residual:
-- Limitaciones aceptadas y justificación:
-- Responsable de la revisión:
+- **Riesgo residual:** bajo en modo demo. En modo Firebase no debe publicarse sin
+  probar antes las reglas en el emulador con dos usuarios.
+- **Responsable de la revisión:** la estudiante, con asistencia de IA.

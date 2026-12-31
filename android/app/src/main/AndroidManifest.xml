@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- El clima (Open-Meteo) y Firebase necesitan red también en release. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Sin copias de seguridad: la app maneja datos financieros. -->
     <application
+        android:allowBackup="false"
         android:label="wallet_unsaac"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

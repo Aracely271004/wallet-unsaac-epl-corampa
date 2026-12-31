@@ -43,3 +43,11 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Firma y configuración privada: nunca se versionan
+key.properties
+*.jks
+*.keystore
+google-services.json
+.env
+.env.*

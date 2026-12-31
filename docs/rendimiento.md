@@ -1,63 +1,38 @@
 # Informe breve de rendimiento — Wallet UNSAAC RC 2
 
-> **Plantilla.** Complétala en el Hito 5 (prompt P7). Adjunta capturas de
-> Flutter DevTools (Performance/CPU) y describe hallazgos y correcciones
-> concretas. No basta con afirmar que «la app es rápida».
-
 ## 1. Entorno de medición
 
 | Elemento | Valor |
 |---|---|
-| Dispositivo / emulador | |
-| Versión de Android | |
-| Flutter / Dart | |
-| Modo (debug / profile / release) | |
-| Fecha de medición | |
+| Dispositivo | TECNO KJ5 (720 × 1612 px, 360 dp de ancho) |
+| Flutter / Dart | 3.47.5 / 3.13.4 |
+| Modo | **Debug** |
+| Fecha | 30/12/2026 |
+
+Los tiempos en debug no representan los de una versión release. Las capturas
+sirven para contar reconstrucciones, no para concluir sobre fluidez.
 
 ## 2. Escenarios observados
 
-| Escenario | Acción del usuario | Métrica observada | Captura |
+| Escenario | Observación en DevTools |
+|---|---|
+| Arranque y login | Varios cuadros lentos; `MaterialApp` se construye 3 veces |
+| Panel y filtros | Cuadros lentos aislados; el promedio general mostró entre 39 y 48 FPS |
+
+## 3. Hallazgos y decisiones
+
+| N.º | Hallazgo | Evidencia | Decisión |
 |---|---|---|---|
-| Arranque e inicio de sesión | | | |
-| Carga de la billetera | | | |
-| Alta/edición de movimiento | | | |
-| Navegación al panel | | | |
-| Gráficas con 10–30 movimientos | | | |
-| Error de clima + reintento | | | |
+| 1 | Cada estado de sesión reconstruía toda la app | `app.dart:87` y `:108` pasan de 1 a 3 construcciones en el login; la sesión cambia una vez | Corregido con `buildWhen` (commit `d4d29c0`) |
+| 2 | Cálculo del panel dentro de `build` | Las capturas no muestran las filas del panel | Sin cambio: no hay evidencia de costo. La calculadora recorre la lista una sola vez |
+| 3 | Cuadros lentos | Capturas en debug | No concluyente: falta medir en modo profile |
 
-## 3. Hallazgos y correcciones
+**Antes / después del hallazgo 1:** antes, 3 construcciones medidas. Después, 2
+esperadas; **no se volvió a medir en DevTools**. PR14 comprueba que `AuthLoading`
+no reconstruye `MaterialApp`.
 
-| N.º | Hallazgo | Evidencia | Cambio aplicado | Antes / después |
-|---|---|---|---|---|
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
+## 4. Conclusión
 
-Revisa, como mínimo:
-
-- reconstrucciones innecesarias (`BlocBuilder` demasiado amplio,
-  `BlocSelector` donde corresponde);
-- uso de `const` y widgets ligeros;
-- listas con `ListView.builder` o `SliverList` cuando el volumen crece;
-- cálculo del panel fuera del `build` o memoizado si corresponde;
-- animaciones de gráficas y costo de reconstruir el panel;
-- tamaño del APK/AAB y dependencias no usadas.
-
-## 4. Pruebas de rendimiento
-
-Comandos y resultados:
-
-```bash
-flutter analyze
-flutter test --coverage
-flutter run --profile
-```
-
-Opcional: benchmark de `DashboardCalculator` con 1 000 movimientos. Si lo
-implementas, indica el tiempo antes/después y el archivo de prueba.
-
-## 5. Conclusión
-
-- Principal cuello de botella:
-- Impacto de las correcciones:
-- Limitaciones de la medición:
+- **Mejora comprobada:** se elimina una reconstrucción completa por login.
+- **Cuello de botella:** no identificado con esta evidencia.
+- **Limitación:** no hay mediciones en modo profile ni release.

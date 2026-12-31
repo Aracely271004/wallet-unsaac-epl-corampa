@@ -1,4 +1,4 @@
-# Arquitectura de Wallet UNSAAC (código base)
+# Arquitectura de Wallet UNSAAC (RC 2)
 
 Documento de apoyo para leer el repositorio antes de pedir cambios a la IA.
 Describe la organización actual y los puntos de extensión de la EPL-UII.
@@ -21,6 +21,8 @@ Describe la organización actual y los puntos de extensión de la EPL-UII.
 ```
 
 - `presentation` importa `domain`, nunca `data` ni SDK de Firebase/HTTP.
+  **Excepción documentada:** `auth_bloc.dart` importa `AuthErrorMapper` desde
+  `data/`, porque la prueba de aceptación del Hito 2 fija esa ubicación.
 - `data` implementa interfaces de `domain`; el mapeo de tipos externos queda
   confinado aquí (`MovementMapper`, `AuthErrorMapper`).
 - `domain` no importa Flutter. `DashboardCalculator` es estático y puro; se
@@ -71,8 +73,8 @@ AuthBloc.stream ──► GoRouterRefreshStream ──► GoRouter.redirect
 - Rutas públicas: `/login`, `/register`.
 - Rutas privadas: `/wallet`, `/dashboard`, `/profile`, `/movement/new`,
   `/movement/:id`.
-- `AuthStarted` debe restaurar la sesión y mantener la suscripción a
-  `authStateChanges`.
+- `AuthStarted` restaura la sesión y sigue `authStateChanges` con
+  `emit.forEach`; `close()` cancela la escucha.
 - El cierre de sesión emite `AuthUnauthenticated`; el guardián redirige.
 - `GoRouterRefreshStream` traduce el stream del bloc a `Listenable`.
 
@@ -93,7 +95,9 @@ MovementsBloc ──► WalletRepository ──► stream ──► MovementsRea
 
 - `watchSummary()` emite el estado vigente al suscribirse y cada escritura.
 - Las escrituras no devuelven el resumen; el stream es la fuente de verdad.
-- `MovementUpdated` y el manejo de errores son parte del Hito 1.
+- Un nuevo `MovementsStarted` cancela la escucha anterior (`_restartable`).
+- Todo fallo, sea `Exception` o `Error`, emite `MovementsFailure` y se reporta
+  con `addError`.
 - El formulario usa `MovementAdded` o `MovementUpdated`; la edición busca el
   movimiento en `MovementsReady`.
 
@@ -111,7 +115,7 @@ WeatherCard ──WeatherLoadRequested──► WeatherBloc ──► WeatherRep
 - Las excepciones de dominio (`WeatherTimeoutException`,
   `WeatherNetworkException`, `WeatherHttpException`, `WeatherFormatException`)
   las traduce el repositorio; el bloc solo muestra `message`.
-- `WeatherRetryRequested` debe repetir la consulta (Hito 4).
+- `WeatherRetryRequested` repite la consulta.
 - `DemoWeatherRepository` permite trabajar sin red.
 
 ### 3.4 Panel
@@ -154,16 +158,16 @@ users/{uid}/transactions/{txId}
 - El id del documento es la fuente de verdad; no se guarda dentro del mapa.
 - `watchSummary` ordena por `date` descendente.
 - `clearMovements` usa un `WriteBatch`.
-- Las reglas deben exigir `request.auth != null` y
-  `request.auth.uid == uid`; no debe existir un comodín global.
+- Las reglas exigen `request.auth != null` y
+  `request.auth.uid == uid`; no existe un comodín global.
 - `MovementMapper` aísla la conversión `Timestamp` ↔ `DateTime`.
 
 ## 5. Pruebas
 
 | Conjunto | Archivos | Propósito |
 |---|---|---|
-| Base | `test/base/` | Comportamiento ya implementado; debe pasar siempre. |
-| Aceptación | `test/acceptance/` | Especificación ejecutable de H1–H4; falla al inicio. |
+| Base y propias | `test/base/` | 30 originales y las propias PR1–PR22. |
+| Aceptación | `test/acceptance/` | Especificación ejecutable de H1–H4. |
 | Soporte | `test/support/` | Datos deterministas y helpers. |
 
 Herramientas: `flutter_test`, `bloc_test`, `mocktail`, `fake_cloud_firestore`,

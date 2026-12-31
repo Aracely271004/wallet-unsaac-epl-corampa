@@ -1,0 +1,9 @@
+# Plantilla de firma. Copia este archivo como android/key.properties y completa
+# los valores. key.properties y el almacén de claves NO se versionan.
+#
+# En Windows usa barras normales en storeFile, por ejemplo:
+#   storeFile=C:/Users/TU_USUARIO/keystores/wallet-unsaac.jks
+storePassword=TU_CLAVE_DEL_ALMACEN
+keyPassword=TU_CLAVE_DE_LA_LLAVE
+keyAlias=wallet-unsaac
+storeFile=RUTA_ABSOLUTA_AL_ALMACEN.jks
